@@ -6,6 +6,7 @@ services:
       - .:/var/www:z
     ports:
       - "1303:80"
+    restart: unless-stopped
     environment:
       JANATHAN_PORT: "1303"
       APP_BASE_PATH: ""
