@@ -61,6 +61,7 @@ return function (App $app): void {
             $app->get('/users/{id}/data', HotspotController::class . ':userData')->setName('hotspot.users.data');
             $app->get('/users/{id}/edit', HotspotController::class . ':showEditUser')->setName('hotspot.users.edit');
             $app->post('/users/{id}/edit', HotspotController::class . ':updateUser')->setName('hotspot.users.update');
+            $app->get('/users/{id}/duplicate', HotspotController::class . ':showDuplicateUser')->setName('hotspot.users.duplicate');
             $app->post('/users/{id}/delete', HotspotController::class . ':deleteUser')->setName('hotspot.users.delete');
             $app->get('/users/{id}/print', HotspotController::class . ':printUser')->setName('hotspot.users.print');
             $app->get('/users/print', HotspotController::class . ':printUsers')->setName('hotspot.users.printMany');

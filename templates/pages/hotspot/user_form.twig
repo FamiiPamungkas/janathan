@@ -1,6 +1,6 @@
 {% extends "layout.twig" %}
 
-{% block title %}{{ trans(isEdit ? 'hotspot.user_form.title_edit' : 'hotspot.user_form.title_add') }}{% endblock %}
+{% block title %}{{ trans(isEdit ? 'hotspot.user_form.title_edit' : (isDuplicate|default(false) ? 'hotspot.user_form.title_duplicate' : 'hotspot.user_form.title_add')) }}{% endblock %}
 
 {% block content %}
 {% set backUrl = listBackUrl|default(url_for('hotspot.users')) %}
@@ -10,9 +10,9 @@
             <i class="ph ph-arrow-left text-base" aria-hidden="true"></i>
             {{ trans('hotspot.user_form.back') }}
         </a>
-        <h1 class="mt-3 text-2xl font-bold tracking-tight">{{ trans(isEdit ? 'hotspot.user_form.edit_title' : 'hotspot.user_form.add_title') }}</h1>
+        <h1 class="mt-3 text-2xl font-bold tracking-tight">{{ trans(isEdit ? 'hotspot.user_form.edit_title' : (isDuplicate|default(false) ? 'hotspot.user_form.duplicate_title' : 'hotspot.user_form.add_title')) }}</h1>
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {{ trans(isEdit ? 'hotspot.user_form.edit_subtitle' : 'hotspot.user_form.add_subtitle') }}
+            {{ trans(isEdit ? 'hotspot.user_form.edit_subtitle' : (isDuplicate|default(false) ? 'hotspot.user_form.duplicate_subtitle' : 'hotspot.user_form.add_subtitle')) }}
         </p>
     </div>
 
@@ -29,6 +29,7 @@
             <input type="hidden" name="list_filter_profile" value="{{ listFilters.profile|default('') }}">
             <input type="hidden" name="list_filter_comment" value="{{ listFilters.comment|default('') }}">
             <input type="hidden" name="list_filter_status" value="{{ listFilters.status|default('all') }}">
+            {% if isDuplicate|default(false) %}<input type="hidden" name="is_duplicate" value="1">{% endif %}
 
             <div>
                 <label for="server" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">{{ trans('hotspot.user_form.server') }}</label>
@@ -126,7 +127,7 @@
             <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <a href="{{ backUrl }}" class="rounded-lg border border-zinc-200 bg-white px-4 py-2.5 text-center text-sm font-medium text-zinc-700 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">{{ trans('hotspot.cancel') }}</a>
             <button type="submit" class="rounded-lg bg-teal-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-600 focus:ring-3 focus:ring-teal-500/30 active:bg-teal-700">
-                {{ trans(isEdit ? 'hotspot.save_changes' : 'hotspot.user_form.add') }}
+                {{ trans(isEdit ? 'hotspot.save_changes' : (isDuplicate|default(false) ? 'hotspot.user_form.duplicate_submit' : 'hotspot.user_form.add')) }}
             </button>
             </div>
         </form>

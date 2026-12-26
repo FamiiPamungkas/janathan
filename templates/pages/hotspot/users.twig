@@ -204,12 +204,58 @@
     neverIds: {{ neverIds|default('[]') }},
     expiryMap: {{ expiryMap|default('{}')|json_encode }},
     includeActive: false,
+    actionsMenu: null,
     get allSelected() { return this.allIds.length > 0 && this.selected.length === this.allIds.length },
     get someSelected() { return this.selected.length > 0 && !this.allSelected },
     get connectedSelected() { return this.selected.filter(id => !this.neverIds.includes(id)).length },
     toggleAll() { this.selected = this.allSelected ? [] : [...this.allIds] },
     toggle(id) { this.selected = this.selected.includes(id) ? this.selected.filter(i => i !== id) : [...this.selected, id] },
     isSelected(id) { return this.selected.includes(id) },
+    toggleActionsMenu(event, triggerIndex, id, name, editUrl, duplicateUrl) {
+        if (this.actionsMenu && this.actionsMenu.id === id) {
+            this.closeActionsMenu();
+            return;
+        }
+        const trigger = event.currentTarget;
+        const rect = trigger.getBoundingClientRect();
+        const openedByKeyboard = event.detail === 0;
+        this.actionsMenu = {
+            triggerIndex: triggerIndex,
+            id: id,
+            name: name,
+            editUrl: editUrl,
+            duplicateUrl: duplicateUrl,
+            top: rect.bottom + 6,
+            left: rect.right - 224,
+        };
+        this.$nextTick(() => {
+            const menu = this.$refs.actionsMenu;
+            if (!menu || !this.actionsMenu) return;
+            const menuRect = menu.getBoundingClientRect();
+            const triggerRect = trigger.getBoundingClientRect();
+            const margin = 8;
+            const maxLeft = Math.max(margin, window.innerWidth - menuRect.width - margin);
+            let left = Math.min(maxLeft, Math.max(margin, triggerRect.right - menuRect.width));
+            let top = triggerRect.bottom + 6;
+            if (top + menuRect.height > window.innerHeight - margin) {
+                top = Math.max(margin, triggerRect.top - menuRect.height - 6);
+            }
+            this.actionsMenu.top = top;
+            this.actionsMenu.left = left;
+            if (openedByKeyboard) {
+                const firstItem = menu.querySelector('[role=menuitem]');
+                if (firstItem) firstItem.focus({ preventScroll: true });
+            }
+        });
+    },
+    closeActionsMenu(restoreFocus = false) {
+        const menu = this.actionsMenu;
+        this.actionsMenu = null;
+        if (restoreFocus && menu) {
+            const trigger = this.$root.querySelector('[data-actions-trigger=' + menu.triggerIndex + ']');
+            if (trigger) trigger.focus();
+        }
+    },
     openExpiryModal() {
         this.newExpiry = '';
         for (const id of this.selected) {
@@ -354,9 +400,6 @@
         <div class="flex items-center gap-3">
             <input type="checkbox" :checked="isSelected('{{ user.id }}')" @change="toggle('{{ user.id }}')"
                 class="h-4 w-4 flex-none rounded border-zinc-300 text-teal-600 focus:ring-teal-500 dark:border-zinc-600 dark:bg-zinc-800">
-            <div class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-300">
-                <i class="ph ph-user text-xl" aria-hidden="true"></i>
-            </div>
             <div class="min-w-0 flex-1">
                 <p class="truncate font-semibold">{{ user.name }}</p>
                 <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ user.profile ?: '—' }}</p>
@@ -393,13 +436,16 @@
                 <dd class="font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.bytes_out }}</dd>
             </div>
         </dl>
-        <div class="mt-4 flex items-center gap-2">
+        <div class="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" title="{{ trans('hotspot.detail') }}" @click="openDetail('{{ user.id|e('js') }}')"
                 class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
                 <i class="ph ph-eye text-xl" aria-hidden="true"></i>
             </button>
             <a href="{{ url_for('hotspot.users.edit', {id: user.id}) }}{{ filterQuery ? '?' ~ filterQuery : '' }}" title="{{ trans('hotspot.edit') }}" class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
                 <i class="ph ph-pencil-simple text-xl" aria-hidden="true"></i>
+            </a>
+            <a href="{{ url_for('hotspot.users.duplicate', {id: user.id}) }}{{ filterQuery ? '?' ~ filterQuery : '' }}" title="{{ trans('hotspot.duplicate') }}" class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
+                <i class="ph ph-copy text-xl" aria-hidden="true"></i>
             </a>
             <button type="button" title="{{ trans('hotspot.print') }}" @click="printUserId = '{{ user.id }}'; printUserName = '{{ user.name }}'; printModal = true"
                 class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
@@ -420,7 +466,7 @@
 
 <!-- Desktop: table -->
 <div class="mt-6 hidden overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800 md:block">
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto" @scroll="closeActionsMenu()">
         <table class="min-w-full align-middle text-sm">
             <thead>
                 <tr class="border-b border-zinc-100 text-start dark:border-zinc-700/50">
@@ -430,35 +476,31 @@
                     </th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'name' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.name ? '?' ~ sortLinks.name : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_name') }}<i class="ph {{ filters.sort == 'name' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'profile' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.profile ? '?' ~ sortLinks.profile : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_profile') }}<i class="ph {{ filters.sort == 'profile' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
-                    <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'comment' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.comment ? '?' ~ sortLinks.comment : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_comment') }}<i class="ph {{ filters.sort == 'comment' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'uptime' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.uptime ? '?' ~ sortLinks.uptime : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_uptime') }}<i class="ph {{ filters.sort == 'uptime' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'bytes_in' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.bytes_in ? '?' ~ sortLinks.bytes_in : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_bytes_in') }}<i class="ph {{ filters.sort == 'bytes_in' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'bytes_out' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.bytes_out ? '?' ~ sortLinks.bytes_out : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_bytes_out') }}<i class="ph {{ filters.sort == 'bytes_out' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'expires' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.expires ? '?' ~ sortLinks.expires : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_expires') }}<i class="ph {{ filters.sort == 'expires' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
                     <th class="px-4 py-3 text-start font-semibold text-zinc-900 dark:text-zinc-50" aria-sort="{{ filters.sort == 'status' ? (filters.direction == 'asc' ? 'ascending' : 'descending') : 'none' }}"><a href="{{ url_for('hotspot.users') }}{{ sortLinks.status ? '?' ~ sortLinks.status : '' }}" class="inline-flex items-center gap-1 hover:text-teal-600 dark:hover:text-teal-400">{{ trans('hotspot.users.th_status') }}<i class="ph {{ filters.sort == 'status' ? (filters.direction == 'asc' ? 'ph-caret-up' : 'ph-caret-down') : 'ph-arrows-down-up' }} text-xs text-zinc-400" aria-hidden="true"></i></a></th>
-                    <th class="px-4 py-3 text-end font-semibold text-zinc-900 dark:text-zinc-50">{{ trans('hotspot.users.th_actions') }}</th>
+                    <th class="px-4 py-3 text-center font-semibold text-zinc-900 dark:text-zinc-50">{{ trans('hotspot.users.th_actions') }}</th>
                 </tr>
             </thead>
             <tbody>
                 {% for user in users %}
-                <tr class="border-t border-zinc-100 even:bg-secondary-50 dark:border-zinc-700/50 dark:even:bg-secondary-900/50">
-                    <td class="w-10 px-4 py-3">
+                {% set rowBg = loop.index is even ? 'bg-secondary-50 dark:bg-secondary-900/50' : '' %}
+                <tr class="border-t border-zinc-100 {{ rowBg }} dark:border-zinc-700/50">
+                    <td class="w-10 px-3 py-2"{% if user.comment %} rowspan="2"{% endif %}>
                         <input type="checkbox" :checked="isSelected('{{ user.id }}')" @change="toggle('{{ user.id }}')"
                             class="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500 dark:border-zinc-600 dark:bg-zinc-800">
                     </td>
-                    <td class="px-4 py-3">
-                        <div class="flex items-center gap-2.5">
-                            <span class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">{{ user.name|first|upper }}</span>
-                            <span class="font-medium">{{ user.name }}</span>
-                        </div>
+                    <td class="px-3 py-2">
+                        <span class="font-medium">{{ user.name }}</span>
                     </td>
-                    <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{ user.profile ?: '—' }}</td>
-                    <td class="break-words px-4 py-3 text-zinc-600 dark:text-zinc-400">{{ user.comment ?: '—' }}</td>
-                    <td class="px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.uptime ?: '—' }}</td>
-                    <td class="px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.bytes_in }}</td>
-                    <td class="px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.bytes_out }}</td>
-                    <td class="px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.expires_at ?: '—' }}</td>
-                    <td class="px-4 py-3">
+                    <td class="px-3 py-2 text-zinc-600 dark:text-zinc-400">{{ user.profile ?: '—' }}</td>
+                    <td class="px-3 py-2 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.uptime ?: '—' }}</td>
+                    <td class="px-3 py-2 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.bytes_in }}</td>
+                    <td class="px-3 py-2 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.bytes_out }}</td>
+                    <td class="px-3 py-2 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{{ user.expires_at ?: '—' }}</td>
+                    <td class="px-3 py-2"{% if user.comment %} rowspan="2"{% endif %}>
                         {% if user.expired and not user.disabled %}
                         <span class="inline-flex items-center rounded-md bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300">{{ trans('hotspot.users.expired') }}</span>
                         {% elseif user.disabled %}
@@ -467,34 +509,78 @@
                         <span class="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">{{ trans('hotspot.status_enabled') }}</span>
                         {% endif %}
                     </td>
-                    <td class="px-4 py-3">
-                        <div class="flex items-center justify-end gap-2">
-                            <button type="button" title="{{ trans('hotspot.detail') }}" @click="openDetail('{{ user.id|e('js') }}')"
-                                class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
-                                <i class="ph ph-eye text-xl" aria-hidden="true"></i>
-                            </button>
-                            <a href="{{ url_for('hotspot.users.edit', {id: user.id}) }}{{ filterQuery ? '?' ~ filterQuery : '' }}" title="{{ trans('hotspot.edit') }}" class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
-                                <i class="ph ph-pencil-simple text-xl" aria-hidden="true"></i>
-                            </a>
-                            <button type="button" title="{{ trans('hotspot.print') }}" @click="printUserId = '{{ user.id }}'; printUserName = '{{ user.name }}'; printModal = true"
-                                class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
-                                <i class="ph ph-printer text-xl" aria-hidden="true"></i>
-                            </button>
-                            <button type="button" title="{{ trans('hotspot.users.reset_counters') }}" @click="resetUserId = '{{ user.id|e('js') }}'; resetUserName = '{{ user.name|e('js') }}'; resetUserModal = true"
-                                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
-                                    <i class="ph ph-arrow-counter-clockwise text-xl" aria-hidden="true"></i>
-                                </button>
-                            <button type="button" title="{{ trans('hotspot.remove') }}" @click="deleteUserId = '{{ user.id|e('js') }}'; deleteUserName = '{{ user.name|e('js') }}'; deleteUserModal = true"
-                                class="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:border-red-300 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-800 dark:text-red-400 dark:hover:bg-red-500/10 active:bg-red-100 dark:active:bg-red-500/20">
-                                <i class="ph ph-trash text-xl" aria-hidden="true"></i>
-                            </button>
+                    <td class="px-3 py-2"{% if user.comment %} rowspan="2"{% endif %}>
+                        <button type="button"
+                            data-actions-trigger="{{ loop.index }}"
+                            @click.stop="toggleActionsMenu($event, {{ loop.index }}, '{{ user.id|e('js') }}', '{{ user.name|e('js') }}', '{{ (url_for('hotspot.users.edit', {id: user.id}) ~ (filterQuery ? '?' ~ filterQuery : ''))|e('js') }}', '{{ (url_for('hotspot.users.duplicate', {id: user.id}) ~ (filterQuery ? '?' ~ filterQuery : ''))|e('js') }}')"
+                            :aria-expanded="actionsMenu?.id === '{{ user.id|e('js') }}'"
+                            aria-haspopup="menu" aria-controls="user-actions-menu"
+                            aria-label="{{ trans('hotspot.users.th_actions') }}"
+                            title="{{ trans('hotspot.users.th_actions') }}"
+                            class="mx-auto flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:border-zinc-300 focus:outline-none focus:ring-3 focus:ring-teal-500/30 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600 active:bg-zinc-100 dark:active:bg-zinc-700/50">
+                            <i class="ph ph-dots-three text-xl" aria-hidden="true"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% if user.comment %}
+                <tr class="{{ rowBg }}">
+                    <td colspan="6" class="px-3 pb-2">
+                        <div class="flex items-start gap-2 text-xs">
+                            <span class="flex-none whitespace-nowrap font-medium text-zinc-500 dark:text-zinc-400">{{ trans('hotspot.users.col_comment') }} :</span>
+                            <span class="min-w-0 break-words text-zinc-600 dark:text-zinc-400">{{ user.comment }}</span>
                         </div>
                     </td>
                 </tr>
+                {% endif %}
                 {% endfor %}
             </tbody>
         </table>
     </div>
+</div>
+
+<!-- Desktop: row actions menu -->
+<div x-show="actionsMenu !== null" x-cloak x-ref="actionsMenu"
+    @click.outside="closeActionsMenu()"
+    @keydown.escape.window="closeActionsMenu(true)"
+    @scroll.window="closeActionsMenu()"
+    @resize.window="closeActionsMenu()"
+    x-transition.opacity.duration.100ms
+    :style="actionsMenu ? { top: actionsMenu.top + 'px', left: actionsMenu.left + 'px' } : {}"
+    id="user-actions-menu"
+    role="menu"
+    aria-label="{{ trans('hotspot.users.th_actions') }}"
+    class="fixed z-50 min-w-48 overflow-hidden rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800">
+    <button type="button" role="menuitem" @click="openDetail(actionsMenu.id); closeActionsMenu()"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-zinc-700 transition hover:bg-zinc-100 focus:outline-none focus-visible:bg-zinc-100 active:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:focus-visible:bg-zinc-700/60 dark:active:bg-zinc-600/70">
+        <i class="ph ph-eye text-base text-zinc-400" aria-hidden="true"></i>
+        {{ trans('hotspot.detail') }}
+    </button>
+    <a role="menuitem" :href="actionsMenu ? actionsMenu.editUrl : '#'"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-zinc-700 transition hover:bg-zinc-100 focus:outline-none focus-visible:bg-zinc-100 active:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:focus-visible:bg-zinc-700/60 dark:active:bg-zinc-600/70">
+        <i class="ph ph-pencil-simple text-base text-zinc-400" aria-hidden="true"></i>
+        {{ trans('hotspot.edit') }}
+    </a>
+    <a role="menuitem" :href="actionsMenu ? actionsMenu.duplicateUrl : '#'"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-zinc-700 transition hover:bg-zinc-100 focus:outline-none focus-visible:bg-zinc-100 active:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:focus-visible:bg-zinc-700/60 dark:active:bg-zinc-600/70">
+        <i class="ph ph-copy text-base text-zinc-400" aria-hidden="true"></i>
+        {{ trans('hotspot.duplicate') }}
+    </a>
+    <button type="button" role="menuitem" @click="printUserId = actionsMenu.id; printUserName = actionsMenu.name; printModal = true; closeActionsMenu()"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-zinc-700 transition hover:bg-zinc-100 focus:outline-none focus-visible:bg-zinc-100 active:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:focus-visible:bg-zinc-700/60 dark:active:bg-zinc-600/70">
+        <i class="ph ph-printer text-base text-zinc-400" aria-hidden="true"></i>
+        {{ trans('hotspot.print') }}
+    </button>
+    <button type="button" role="menuitem" @click="resetUserId = actionsMenu.id; resetUserName = actionsMenu.name; resetUserModal = true; closeActionsMenu()"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-zinc-700 transition hover:bg-zinc-100 focus:outline-none focus-visible:bg-zinc-100 active:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700/60 dark:focus-visible:bg-zinc-700/60 dark:active:bg-zinc-600/70">
+        <i class="ph ph-arrow-counter-clockwise text-base text-zinc-400" aria-hidden="true"></i>
+        {{ trans('hotspot.users.reset_counters') }}
+    </button>
+    <div class="my-1 border-t border-zinc-100 dark:border-zinc-700/60" role="separator"></div>
+    <button type="button" role="menuitem" @click="deleteUserId = actionsMenu.id; deleteUserName = actionsMenu.name; deleteUserModal = true; closeActionsMenu()"
+        class="flex w-full items-center gap-2.5 whitespace-nowrap px-3 py-2 text-start text-sm text-red-600 transition hover:bg-red-50 focus:outline-none focus-visible:bg-red-50 active:bg-red-100 dark:text-red-400 dark:hover:bg-red-500/10 dark:focus-visible:bg-red-500/10 dark:active:bg-red-500/20">
+        <i class="ph ph-trash text-base" aria-hidden="true"></i>
+        {{ trans('hotspot.remove') }}
+    </button>
 </div>
 
 <!-- Floating batch action bar -->

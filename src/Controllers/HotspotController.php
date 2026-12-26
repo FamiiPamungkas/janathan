@@ -884,11 +884,13 @@ class HotspotController
             return $redirect;
         }
 
-        $values = $this->extractUserValues($request->getParsedBody());
+        $body = $request->getParsedBody();
+        $isDuplicate = is_array($body) && !empty($body['is_duplicate']);
+        $values = $this->extractUserValues($body);
         $errors = $this->validateUser($values, false);
 
         if ($errors !== []) {
-            return $this->renderUserForm($request, $response, null, $errors, $values, null, $this->listFiltersFromRequest($request));
+            return $this->renderUserForm($request, $response, null, $errors, $values, null, $this->listFiltersFromRequest($request), $isDuplicate);
         }
 
         try {
@@ -896,7 +898,7 @@ class HotspotController
         } catch (RouterosCommandException $e) {
             [$banner, $fieldErrors] = $this->mapUserRouterError($e->getMessage());
 
-            return $this->renderUserForm($request, $response, null, $fieldErrors + $errors, $values, $banner, $this->listFiltersFromRequest($request));
+            return $this->renderUserForm($request, $response, null, $fieldErrors + $errors, $values, $banner, $this->listFiltersFromRequest($request), $isDuplicate);
         } catch (\Throwable $e) {
             $this->flash->add('error', $e->getMessage());
 
@@ -927,6 +929,27 @@ class HotspotController
         }
 
         return $this->renderUserForm($request, $response, $user, [], [], null, $this->listFiltersFromQuery($request));
+    }
+
+    public function showDuplicateUser(Request $request, Response $response, array $args): Response
+    {
+        if (($redirect = $this->withoutRouter($request, $response)) !== null) {
+            return $redirect;
+        }
+
+        try {
+            $values = $this->hotspot->getUserForDuplicate((int)$_SESSION['router_id'], $args['id']);
+        } catch (\Throwable $e) {
+            return $this->renderUnreachable($request, $response, $e, 'hotspot.users');
+        }
+
+        if ($values === null) {
+            $this->flash->add('error', $this->translator->trans('hotspot.users.flash.not_found'));
+
+            return $this->redirect($response, $request, 'hotspot.users');
+        }
+
+        return $this->renderUserForm($request, $response, null, [], $values, null, $this->listFiltersFromQuery($request), true);
     }
 
     public function updateUser(Request $request, Response $response, array $args): Response
@@ -1201,7 +1224,8 @@ class HotspotController
         array    $errors,
         array    $values = [],
         ?string  $errorBanner = null,
-        array    $listFilters = []
+        array    $listFilters = [],
+        bool     $isDuplicate = false
     ): Response
     {
         $profiles = [];
@@ -1232,6 +1256,7 @@ class HotspotController
             'formAction' => $user === null ? 'hotspot.users.store' : 'hotspot.users.update',
             'formParams' => $user === null ? [] : ['id' => $user['id']],
             'isEdit' => $user !== null,
+            'isDuplicate' => $isDuplicate,
             'listBackUrl' => $listBackUrl,
             'listFilters' => $listFilters,
         ]);

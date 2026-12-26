@@ -263,6 +263,47 @@ readonly class HotspotService
     }
 
     /**
+     * Build prefilled form values for duplicating an existing user.
+     * The password is never copied. A creation-anchored expiry token is
+     * stripped so the duplicate receives a fresh expiry when it is created.
+     *
+     * @return array{name: string, profile: string, server: string, limit_uptime: string, data_limit: string, data_limit_unit: string, comment: string, disabled: bool}|null
+     */
+    public function getUserForDuplicate(int $routerId, string $id): ?array
+    {
+        /** @var $client RouterosClient */
+        [$router, $client] = $this->connect($this->routers, $this->connections, $routerId);
+
+        try {
+            $user = $client->getHotspotUser($id);
+            if ($user === null) {
+                return null;
+            }
+            $allUsers = $client->getHotspotUsers();
+        } catch (Throwable $e) {
+            throw $this->unreachable($router, $e);
+        }
+
+        $values = $this->buildUser($user);
+        $profile = (string)$values['profile'];
+        $comment = (string)$values['comment'];
+        if ($this->getCreationAnchoredProfile($routerId, $profile) !== null) {
+            $comment = $this->stripExpiry($comment);
+        }
+
+        return [
+            'name' => $this->suggestDuplicateName((string)$values['name'], $allUsers),
+            'profile' => $profile,
+            'server' => (string)$values['server'],
+            'limit_uptime' => (string)$values['limit_uptime'],
+            'data_limit' => (string)$values['data_limit'],
+            'data_limit_unit' => (string)$values['data_limit_unit'],
+            'comment' => $comment,
+            'disabled' => (bool)$values['disabled'],
+        ];
+    }
+
+    /**
      * Fetch a single user with its plaintext password for voucher printing.
      * The password is used only to build the printable voucher HTML and is
      * never stored, logged, or returned to list views.
@@ -949,6 +990,40 @@ readonly class HotspotService
     }
 
     /**
+     * Pick the first available "-copy" username for a duplicate.
+     *
+     * @param array<int, array<string, mixed>> $users
+     */
+    private function suggestDuplicateName(string $sourceName, array $users): string
+    {
+        $sourceName = trim($sourceName);
+        if ($sourceName === '') {
+            $sourceName = 'user';
+        }
+
+        $existing = [];
+        foreach ($users as $u) {
+            $name = mb_strtolower((string)($u['name'] ?? ''));
+            if ($name !== '') {
+                $existing[$name] = true;
+            }
+        }
+
+        $maxLength = 247;
+        $suffix = '-copy';
+        $counter = 2;
+        while (true) {
+            $base = mb_substr($sourceName, 0, max(0, $maxLength - mb_strlen($suffix)));
+            $candidate = $base . $suffix;
+            if (!isset($existing[mb_strtolower($candidate)])) {
+                return $candidate;
+            }
+            $suffix = '-copy-' . $counter;
+            $counter++;
+        }
+    }
+
+    /**
      * Show whole or half GB/MB, while preserving other byte values exactly.
      *
      * @return array{0: string, 1: string}
@@ -1034,12 +1109,8 @@ readonly class HotspotService
      */
     private function applyCreationExpiry(int $routerId, string $profileName, string $comment): string
     {
-        if ($profileName === '') {
-            return $comment;
-        }
-
-        $meta = $this->profiles->getProfileByName($routerId, $profileName);
-        if ($meta === null || ($meta['start_on'] ?? '') !== 'user_creation') {
+        $meta = $this->getCreationAnchoredProfile($routerId, $profileName);
+        if ($meta === null) {
             return $comment;
         }
 
@@ -1048,7 +1119,24 @@ readonly class HotspotService
             return $comment;
         }
 
-        return $this->appendExpiry($comment, $days);
+        return $this->appendExpiry($this->stripExpiry($comment), $days);
+    }
+
+    /**
+     * @return array|null Profile metadata when validity starts at user creation.
+     */
+    private function getCreationAnchoredProfile(int $routerId, string $profileName): ?array
+    {
+        if ($profileName === '') {
+            return null;
+        }
+
+        $meta = $this->profiles->getProfileByName($routerId, $profileName);
+        if ($meta === null || ($meta['start_on'] ?? '') !== 'user_creation') {
+            return null;
+        }
+
+        return $meta;
     }
 
     /**
