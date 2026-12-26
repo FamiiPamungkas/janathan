@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-26
+
+### Added
+
+- Duplicate user action in the desktop actions menu and mobile user cards; opens the Add user form pre-filled with the source user's server, profile, limits, comment, and disabled state, suggests an available `<name>-copy` username, requires a new password, and preserves list filters.
+- Desktop per-row actions dropdown with Detail, Edit, Duplicate, Print, Reset counters, and Remove.
+
+### Changed
+
+- Redesigned the user list: removed list avatars, moved desktop comments into full-width sub-rows aligned under the name column, merged checkbox/status/actions cells across each user's rows, and compacted body cell padding while keeping header padding.
+- Creation-anchored expiry replaces an existing `exp=` token instead of appending another, giving duplicates a fresh expiry.
+
+### Fixed
+
+- Fixed Edit and Duplicate links in the desktop actions menu being reset to `#` before navigation.
+
 ## [0.12.0] - 2026-11-13
 
 ### Added
